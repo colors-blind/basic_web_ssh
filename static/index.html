@@ -3,26 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Web SSH</title>
+  <title>Web SSH - 多终端</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm/css/xterm.css" />
   <style>
+    * {
+      box-sizing: border-box;
+    }
     body {
       margin: 0;
       font-family: Arial, sans-serif;
       background: #0f172a;
       color: #e2e8f0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
-    .container {
-      max-width: 1100px;
-      margin: 20px auto;
-      padding: 0 16px;
+    
+    .main-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      padding: 12px;
     }
+
     .toolbar {
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: repeat(7, 1fr);
       gap: 8px;
       margin-bottom: 12px;
+      flex-shrink: 0;
     }
+    
     .toolbar input, .toolbar button {
       border: 1px solid #334155;
       border-radius: 6px;
@@ -31,26 +43,392 @@
       padding: 8px 10px;
       font-size: 14px;
     }
+    
     .toolbar button {
       cursor: pointer;
       background: #2563eb;
       border-color: #2563eb;
+      transition: background 0.2s;
     }
+    
+    .toolbar button:hover {
+      background: #1d4ed8;
+    }
+    
     .toolbar button.secondary {
       background: #334155;
       border-color: #475569;
     }
-    #terminal {
-      height: 70vh;
+    
+    .toolbar button.secondary:hover {
+      background: #475569;
+    }
+    
+    .toolbar button.success {
+      background: #16a34a;
+      border-color: #16a34a;
+    }
+    
+    .toolbar button.success:hover {
+      background: #15803d;
+    }
+    
+    .toolbar button.danger {
+      background: #dc2626;
+      border-color: #dc2626;
+    }
+    
+    .toolbar button.danger:hover {
+      background: #b91c1c;
+    }
+
+    .tabs-container {
+      display: flex;
+      align-items: center;
+      background: #1e293b;
+      border-radius: 6px 6px 0 0;
+      padding: 4px 8px 0 8px;
+      flex-shrink: 0;
+      border: 1px solid #334155;
+      border-bottom: none;
+    }
+    
+    .tabs {
+      display: flex;
+      flex: 1;
+      overflow-x: auto;
+      gap: 4px;
+      padding: 4px 0;
+    }
+    
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: #334155;
+      border-radius: 4px 4px 0 0;
+      cursor: pointer;
+      font-size: 13px;
+      min-width: 120px;
+      max-width: 200px;
+      transition: background 0.2s;
+      border: 1px solid #475569;
+      border-bottom: none;
+    }
+    
+    .tab:hover {
+      background: #475569;
+    }
+    
+    .tab.active {
+      background: #020617;
+      border-color: #334155;
+    }
+    
+    .tab-sync-checkbox {
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+      accent-color: #16a34a;
+    }
+    
+    .tab-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    
+    .tab-close {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+      padding: 0 4px;
+      font-size: 16px;
+      line-height: 1;
+      border-radius: 2px;
+      transition: all 0.2s;
+    }
+    
+    .tab-close:hover {
+      background: #ef4444;
+      color: white;
+    }
+    
+    .tab-status {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    
+    .tab-status.disconnected {
+      background: #64748b;
+    }
+    
+    .tab-status.connected {
+      background: #22c55e;
+    }
+    
+    .tab-status.connecting {
+      background: #eab308;
+      animation: pulse 1s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    .add-tab-btn {
+      background: #2563eb;
+      border: none;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      margin-left: 8px;
+      transition: background 0.2s;
+    }
+    
+    .add-tab-btn:hover {
+      background: #1d4ed8;
+    }
+
+    .sync-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-top: none;
+      flex-shrink: 0;
+    }
+    
+    .sync-control.hidden {
+      display: none;
+    }
+    
+    .sync-label {
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    
+    .sync-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    .sync-switch {
+      position: relative;
+      width: 44px;
+      height: 22px;
+      background: #475569;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    
+    .sync-switch.active {
+      background: #16a34a;
+    }
+    
+    .sync-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.3s;
+    }
+    
+    .sync-switch.active::after {
+      transform: translateX(22px);
+    }
+    
+    .sync-status {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-left: auto;
+    }
+    
+    .sync-status.active {
+      color: #22c55e;
+    }
+
+    .terminals-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    
+    .terminal-wrapper {
+      display: none;
+      flex: 1;
+      border: 1px solid #334155;
+      border-top: none;
+      border-radius: 0 0 6px 6px;
+      background: #020617;
+      padding: 6px;
+      min-height: 0;
+    }
+    
+    .terminal-wrapper.active {
+      display: flex;
+    }
+    
+    .terminal {
+      flex: 1;
+      height: 100%;
+      min-height: 0;
+    }
+    
+    .xterm {
+      height: 100%;
+    }
+    
+    .xterm-viewport {
+      overflow-y: auto !important;
+    }
+
+    .no-tabs-placeholder {
+      display: none;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
       border: 1px solid #334155;
       border-radius: 6px;
-      padding: 6px;
       background: #020617;
+    }
+    
+    .no-tabs-placeholder.visible {
+      display: flex;
+    }
+    
+    .placeholder-content {
+      text-align: center;
+      color: #64748b;
+    }
+    
+    .placeholder-content h2 {
+      margin: 0 0 12px 0;
+      font-size: 18px;
+    }
+    
+    .placeholder-content p {
+      margin: 0 0 20px 0;
+    }
+    
+    .placeholder-content button {
+      background: #2563eb;
+      border: none;
+      color: white;
+      padding: 10px 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    
+    .placeholder-content button:hover {
+      background: #1d4ed8;
+    }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.6);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .modal-overlay.visible {
+      display: flex;
+    }
+    
+    .modal {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 20px;
+      min-width: 320px;
+      max-width: 400px;
+    }
+    
+    .modal h3 {
+      margin: 0 0 16px 0;
+      font-size: 16px;
+    }
+    
+    .modal-form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    
+    .modal-form input {
+      border: 1px solid #334155;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 12px;
+      font-size: 14px;
+    }
+    
+    .modal-form input:focus {
+      outline: none;
+      border-color: #2563eb;
+    }
+    
+    .modal-buttons {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    
+    .modal-buttons button {
+      flex: 1;
+      padding: 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      border: none;
+    }
+    
+    .modal-buttons button.primary {
+      background: #2563eb;
+      color: white;
+    }
+    
+    .modal-buttons button.primary:hover {
+      background: #1d4ed8;
+    }
+    
+    .modal-buttons button.secondary {
+      background: #334155;
+      color: #e2e8f0;
+    }
+    
+    .modal-buttons button.secondary:hover {
+      background: #475569;
     }
   </style>
 </head>
 <body>
-  <div class="container">
+  <div class="main-container">
     <div class="toolbar">
       <input id="host" placeholder="主机，如 192.168.1.10" />
       <input id="port" type="number" value="22" placeholder="端口" />
@@ -58,105 +436,580 @@
       <input id="password" type="password" placeholder="密码" />
       <button id="connectBtn">连接 SSH</button>
       <button id="disconnectBtn" class="secondary">断开</button>
+      <button id="newTabBtn" class="success">新建终端</button>
     </div>
-    <div id="terminal"></div>
+
+    <div class="tabs-container">
+      <div class="tabs" id="tabs"></div>
+      <button class="add-tab-btn" id="addTabBtn">+ 新建</button>
+    </div>
+
+    <div class="sync-control hidden" id="syncControl">
+      <span class="sync-label">同步控制:</span>
+      <div class="sync-toggle">
+        <div class="sync-switch" id="syncSwitch"></div>
+        <span class="sync-label">启用同步</span>
+      </div>
+      <span class="sync-status" id="syncStatus">同步已关闭</span>
+    </div>
+
+    <div class="terminals-container" id="terminalsContainer">
+      <div class="no-tabs-placeholder visible" id="noTabsPlaceholder">
+        <div class="placeholder-content">
+          <h2>暂无终端</h2>
+          <p>点击下方按钮创建第一个终端会话</p>
+          <button id="createFirstTabBtn">创建终端</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="connectModal">
+    <div class="modal">
+      <h3>连接 SSH</h3>
+      <form class="modal-form" id="connectForm">
+        <input id="modalHost" placeholder="主机地址" required />
+        <input id="modalPort" type="number" value="22" placeholder="端口" required />
+        <input id="modalUsername" placeholder="用户名" required />
+        <input id="modalPassword" type="password" placeholder="密码" />
+        <div class="modal-buttons">
+          <button type="button" class="secondary" id="modalCancelBtn">取消</button>
+          <button type="submit" class="primary">连接</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/xterm/lib/xterm.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit/lib/xterm-addon-fit.js"></script>
   <script>
-    const term = new Terminal({
-      cursorBlink: true,
-      fontFamily: "monospace",
-      theme: { background: "#020617" }
-    });
-    const fitAddon = new FitAddon.FitAddon();
-    term.loadAddon(fitAddon);
-    term.open(document.getElementById("terminal"));
-    fitAddon.fit();
-
-    let ws = null;
-    let connected = false;
-
-    function wsUrl() {
-      const proto = location.protocol === "https:" ? "wss" : "ws";
-      return `${proto}://${location.host}/ws`;
-    }
-
-    function sendMessage(payload) {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(payload));
-      }
-    }
-
-    function connect() {
-      if (connected) {
-        term.writeln("\r\n[提示] 已连接\r\n");
-        return;
+    class TerminalSession {
+      constructor(id, title) {
+        this.id = id;
+        this.title = title;
+        this.ws = null;
+        this.term = null;
+        this.fitAddon = null;
+        this.connected = false;
+        this.syncEnabled = false;
+        this.element = null;
+        this.tabElement = null;
       }
 
-      ws = new WebSocket(wsUrl());
-      ws.onopen = () => {
-        connected = true;
-        fitAddon.fit();
-        sendMessage({
-          type: "connect",
-          host: document.getElementById("host").value.trim(),
-          port: Number(document.getElementById("port").value || 22),
-          username: document.getElementById("username").value.trim(),
-          password: document.getElementById("password").value,
-          cols: term.cols,
-          rows: term.rows
+      init() {
+        this.element = document.createElement('div');
+        this.element.className = 'terminal-wrapper';
+        this.element.dataset.sessionId = this.id;
+        
+        const terminalDiv = document.createElement('div');
+        terminalDiv.className = 'terminal';
+        this.element.appendChild(terminalDiv);
+        
+        document.getElementById('terminalsContainer').appendChild(this.element);
+        
+        this.term = new Terminal({
+          cursorBlink: true,
+          fontFamily: 'monospace',
+          theme: { background: '#020617' }
         });
-      };
+        
+        this.fitAddon = new FitAddon.FitAddon();
+        this.term.loadAddon(this.fitAddon);
+        this.term.open(terminalDiv);
+        this.fitAddon.fit();
+        
+        this.term.onData((data) => {
+          this.handleInput(data);
+        });
+        
+        this.term.onResize(({ cols, rows }) => {
+          this.sendResize(cols, rows);
+        });
+        
+        this.term.writeln('\x1b[32m[Web SSH]\x1b[0m 会话已创建: ' + this.id);
+        this.term.writeln('\x1b[33m[提示]\x1b[0m 请点击"连接 SSH"按钮建立连接\r\n');
+        
+        this.connectWebSocket();
+      }
 
-      ws.onmessage = (event) => {
-        let payload;
-        try {
-          payload = JSON.parse(event.data);
-        } catch (_) {
+      connectWebSocket() {
+        const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+        const wsUrl = `${proto}://${location.host}/ws`;
+        
+        this.ws = new WebSocket(wsUrl);
+        
+        this.ws.onopen = () => {
+          this.term.writeln('\x1b[32m[WebSocket]\x1b[0m 已连接到服务器');
+        };
+        
+        this.ws.onmessage = (event) => {
+          let payload;
+          try {
+            payload = JSON.parse(event.data);
+          } catch (_) {
+            return;
+          }
+          
+          this.handleMessage(payload);
+        };
+        
+        this.ws.onclose = () => {
+          this.connected = false;
+          this.updateTabStatus('disconnected');
+          this.term.writeln('\r\n\x1b[31m[WebSocket]\x1b[0m 连接已关闭');
+        };
+        
+        this.ws.onerror = () => {
+          this.term.writeln('\x1b[31m[错误]\x1b[0m WebSocket 连接错误');
+        };
+      }
+
+      handleMessage(payload) {
+        const msgSessionId = payload.session_id;
+        if (msgSessionId && msgSessionId !== this.id) {
           return;
         }
-
-        if (payload.type === "stdout" || payload.type === "stderr") {
-          term.write(payload.data);
-        } else if (payload.type === "info") {
-          term.writeln(`\r\n[信息] ${payload.data}\r\n`);
-        } else if (payload.type === "error") {
-          term.writeln(`\r\n[错误] ${payload.data}\r\n`);
-        } else if (payload.type === "disconnected") {
-          term.writeln(`\r\n[断开] ${payload.data}\r\n`);
+        
+        if (payload.type === 'session_created') {
+          this.term.writeln(`\x1b[32m[会话]\x1b[0m ${payload.data}`);
+        } else if (payload.type === 'stdout' || payload.type === 'stderr') {
+          this.term.write(payload.data);
+        } else if (payload.type === 'info') {
+          this.term.writeln(`\r\n\x1b[34m[信息]\x1b[0m ${payload.data}\r\n`);
+          if (payload.data.includes('已连接到')) {
+            this.connected = true;
+            this.updateTabStatus('connected');
+          }
+        } else if (payload.type === 'error') {
+          this.term.writeln(`\r\n\x1b[31m[错误]\x1b[0m ${payload.data}\r\n`);
+        } else if (payload.type === 'disconnected') {
+          this.connected = false;
+          this.updateTabStatus('disconnected');
+          this.term.writeln(`\r\n\x1b[33m[断开]\x1b[0m ${payload.data}\r\n`);
         }
-      };
+      }
 
-      ws.onclose = () => {
-        connected = false;
-      };
+      handleInput(data) {
+        if (app.syncMode && app.syncModeEnabled) {
+          const syncTargets = app.getSyncTargetSessions(this.id);
+          if (syncTargets.length > 0) {
+            this.sendSyncInput(data, syncTargets);
+            return;
+          }
+        }
+        
+        this.sendInput(data);
+      }
+
+      sendInput(data) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({
+            type: 'input',
+            data: data,
+            session_id: this.id
+          }));
+        }
+      }
+
+      sendSyncInput(data, targetSessionIds) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          this.ws.send(JSON.stringify({
+            type: 'sync_input',
+            data: data,
+            target_sessions: targetSessionIds
+          }));
+        }
+      }
+
+      sendResize(cols, rows) {
+        if (this.ws && this.ws.readyState === WebSocket.OPEN && this.connected) {
+          this.ws.send(JSON.stringify({
+            type: 'resize',
+            cols: cols,
+            rows: rows,
+            session_id: this.id
+          }));
+        }
+      }
+
+      connectSSH(host, port, username, password) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          this.term.writeln('\x1b[31m[错误]\x1b[0m WebSocket 未连接');
+          return;
+        }
+        
+        if (this.connected) {
+          this.term.writeln('\r\n\x1b[33m[提示]\x1b[0m 已连接\r\n');
+          return;
+        }
+        
+        this.updateTabStatus('connecting');
+        
+        this.fitAddon.fit();
+        
+        this.ws.send(JSON.stringify({
+          type: 'connect',
+          host: host,
+          port: Number(port) || 22,
+          username: username,
+          password: password,
+          cols: this.term.cols,
+          rows: this.term.rows,
+          session_id: this.id
+        }));
+      }
+
+      disconnectSSH() {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          return;
+        }
+        
+        this.ws.send(JSON.stringify({
+          type: 'disconnect',
+          session_id: this.id
+        }));
+        
+        this.connected = false;
+        this.updateTabStatus('disconnected');
+      }
+
+      updateTabStatus(status) {
+        if (!this.tabElement) return;
+        
+        const statusEl = this.tabElement.querySelector('.tab-status');
+        if (statusEl) {
+          statusEl.className = 'tab-status ' + status;
+        }
+      }
+
+      destroy() {
+        this.disconnectSSH();
+        
+        if (this.ws) {
+          this.ws.close();
+          this.ws = null;
+        }
+        
+        if (this.term) {
+          this.term.dispose();
+          this.term = null;
+        }
+        
+        if (this.element && this.element.parentNode) {
+          this.element.parentNode.removeChild(this.element);
+        }
+        
+        if (this.tabElement && this.tabElement.parentNode) {
+          this.tabElement.parentNode.removeChild(this.tabElement);
+        }
+      }
+
+      fit() {
+        if (this.fitAddon) {
+          this.fitAddon.fit();
+        }
+      }
+
+      focus() {
+        if (this.term) {
+          this.term.focus();
+        }
+      }
     }
 
-    function disconnect() {
-      if (!ws) return;
-      sendMessage({ type: "disconnect" });
-      ws.close();
-      ws = null;
-      connected = false;
-    }
+    const app = {
+      sessions: {},
+      activeSessionId: null,
+      tabCounter: 0,
+      syncMode: false,
+      syncModeEnabled: false,
 
-    term.onData((data) => {
-      sendMessage({ type: "input", data });
+      init() {
+        this.bindEvents();
+        this.checkTabs();
+      },
+
+      bindEvents() {
+        document.getElementById('connectBtn').addEventListener('click', () => {
+          this.connectCurrentSession();
+        });
+
+        document.getElementById('disconnectBtn').addEventListener('click', () => {
+          this.disconnectCurrentSession();
+        });
+
+        document.getElementById('newTabBtn').addEventListener('click', () => {
+          this.createNewSession();
+        });
+
+        document.getElementById('addTabBtn').addEventListener('click', () => {
+          this.createNewSession();
+        });
+
+        document.getElementById('createFirstTabBtn').addEventListener('click', () => {
+          this.createNewSession();
+        });
+
+        document.getElementById('syncSwitch').addEventListener('click', () => {
+          this.toggleSyncMode();
+        });
+
+        window.addEventListener('resize', () => {
+          this.resizeAllTerminals();
+        });
+
+        document.getElementById('connectForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          this.handleModalConnect();
+        });
+
+        document.getElementById('modalCancelBtn').addEventListener('click', () => {
+          this.hideConnectModal();
+        });
+
+        document.getElementById('connectModal').addEventListener('click', (e) => {
+          if (e.target.id === 'connectModal') {
+            this.hideConnectModal();
+          }
+        });
+      },
+
+      createNewSession() {
+        this.tabCounter++;
+        const sessionId = 'tab_' + Date.now() + '_' + this.tabCounter;
+        const title = '终端 ' + this.tabCounter;
+        
+        const session = new TerminalSession(sessionId, title);
+        this.sessions[sessionId] = session;
+        
+        this.createTabElement(session);
+        session.init();
+        
+        this.setActiveSession(sessionId);
+        this.checkTabs();
+        
+        return session;
+      },
+
+      createTabElement(session) {
+        const tabsContainer = document.getElementById('tabs');
+        
+        const tab = document.createElement('div');
+        tab.className = 'tab';
+        tab.dataset.sessionId = session.id;
+        tab.innerHTML = `
+          <input type="checkbox" class="tab-sync-checkbox" title="选择用于同步" />
+          <span class="tab-status disconnected"></span>
+          <span class="tab-title">${session.title}</span>
+          <button class="tab-close" title="关闭">×</button>
+        `;
+        
+        tab.addEventListener('click', (e) => {
+          if (!e.target.classList.contains('tab-close') && 
+              !e.target.classList.contains('tab-sync-checkbox')) {
+            this.setActiveSession(session.id);
+          }
+        });
+        
+        tab.querySelector('.tab-close').addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.closeSession(session.id);
+        });
+        
+        tab.querySelector('.tab-sync-checkbox').addEventListener('change', (e) => {
+          session.syncEnabled = e.target.checked;
+          this.updateSyncStatus();
+        });
+        
+        tabsContainer.appendChild(tab);
+        session.tabElement = tab;
+      },
+
+      setActiveSession(sessionId) {
+        Object.values(this.sessions).forEach(session => {
+          if (session.tabElement) {
+            session.tabElement.classList.remove('active');
+          }
+          if (session.element) {
+            session.element.classList.remove('active');
+          }
+        });
+        
+        const session = this.sessions[sessionId];
+        if (session) {
+          if (session.tabElement) {
+            session.tabElement.classList.add('active');
+          }
+          if (session.element) {
+            session.element.classList.add('active');
+          }
+          session.fit();
+          session.focus();
+        }
+        
+        this.activeSessionId = sessionId;
+      },
+
+      closeSession(sessionId) {
+        const session = this.sessions[sessionId];
+        if (!session) return;
+        
+        session.destroy();
+        delete this.sessions[sessionId];
+        
+        const sessionIds = Object.keys(this.sessions);
+        if (sessionIds.length > 0) {
+          this.setActiveSession(sessionIds[sessionIds.length - 1]);
+        } else {
+          this.activeSessionId = null;
+        }
+        
+        this.checkTabs();
+      },
+
+      checkTabs() {
+        const sessionCount = Object.keys(this.sessions).length;
+        const placeholder = document.getElementById('noTabsPlaceholder');
+        const syncControl = document.getElementById('syncControl');
+        
+        if (sessionCount === 0) {
+          placeholder.classList.add('visible');
+          syncControl.classList.add('hidden');
+        } else {
+          placeholder.classList.remove('visible');
+          
+          if (sessionCount >= 2) {
+            syncControl.classList.remove('hidden');
+            this.syncMode = true;
+          } else {
+            syncControl.classList.add('hidden');
+            this.syncMode = false;
+            this.syncModeEnabled = false;
+          }
+        }
+        
+        this.updateSyncStatus();
+      },
+
+      connectCurrentSession() {
+        if (!this.activeSessionId) {
+          alert('请先创建一个终端会话');
+          return;
+        }
+        
+        this.showConnectModal();
+      },
+
+      showConnectModal() {
+        const host = document.getElementById('host').value.trim();
+        const port = document.getElementById('port').value;
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        
+        document.getElementById('modalHost').value = host;
+        document.getElementById('modalPort').value = port || '22';
+        document.getElementById('modalUsername').value = username;
+        document.getElementById('modalPassword').value = password;
+        
+        document.getElementById('connectModal').classList.add('visible');
+        document.getElementById('modalHost').focus();
+      },
+
+      hideConnectModal() {
+        document.getElementById('connectModal').classList.remove('visible');
+      },
+
+      handleModalConnect() {
+        const host = document.getElementById('modalHost').value.trim();
+        const port = document.getElementById('modalPort').value;
+        const username = document.getElementById('modalUsername').value.trim();
+        const password = document.getElementById('modalPassword').value;
+        
+        if (!host || !username) {
+          alert('主机和用户名为必填项');
+          return;
+        }
+        
+        document.getElementById('host').value = host;
+        document.getElementById('port').value = port;
+        document.getElementById('username').value = username;
+        document.getElementById('password').value = password;
+        
+        const session = this.sessions[this.activeSessionId];
+        if (session) {
+          session.connectSSH(host, port, username, password);
+        }
+        
+        this.hideConnectModal();
+      },
+
+      disconnectCurrentSession() {
+        if (!this.activeSessionId) return;
+        
+        const session = this.sessions[this.activeSessionId];
+        if (session) {
+          session.disconnectSSH();
+        }
+      },
+
+      toggleSyncMode() {
+        this.syncModeEnabled = !this.syncModeEnabled;
+        
+        const switchEl = document.getElementById('syncSwitch');
+        if (this.syncModeEnabled) {
+          switchEl.classList.add('active');
+        } else {
+          switchEl.classList.remove('active');
+        }
+        
+        this.updateSyncStatus();
+      },
+
+      getSyncTargetSessions(excludeSessionId) {
+        const targets = [];
+        Object.values(this.sessions).forEach(session => {
+          if (session.syncEnabled && session.id !== excludeSessionId && session.connected) {
+            targets.push(session.id);
+          }
+        });
+        return targets;
+      },
+
+      updateSyncStatus() {
+        const statusEl = document.getElementById('syncStatus');
+        
+        if (!this.syncMode) {
+          statusEl.textContent = '需要至少2个终端才能使用同步';
+          statusEl.className = 'sync-status';
+          return;
+        }
+        
+        if (!this.syncModeEnabled) {
+          statusEl.textContent = '同步已关闭';
+          statusEl.className = 'sync-status';
+          return;
+        }
+        
+        const enabledCount = Object.values(this.sessions).filter(s => s.syncEnabled && s.connected).length;
+        if (enabledCount < 2) {
+          statusEl.textContent = `已选择 ${enabledCount} 个终端（需要至少2个已连接的终端）`;
+          statusEl.className = 'sync-status';
+        } else {
+          statusEl.textContent = `同步已启用 - ${enabledCount} 个终端将同步执行`;
+          statusEl.className = 'sync-status active';
+        }
+      },
+
+      resizeAllTerminals() {
+        Object.values(this.sessions).forEach(session => {
+          session.fit();
+        });
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      app.init();
     });
-
-    term.onResize(({ cols, rows }) => {
-      sendMessage({ type: "resize", cols, rows });
-    });
-
-    window.addEventListener("resize", () => {
-      fitAddon.fit();
-      sendMessage({ type: "resize", cols: term.cols, rows: term.rows });
-    });
-
-    document.getElementById("connectBtn").addEventListener("click", connect);
-    document.getElementById("disconnectBtn").addEventListener("click", disconnect);
   </script>
 </body>
 </html>
