@@ -565,11 +565,6 @@
       }
 
       handleMessage(payload) {
-        const msgSessionId = payload.session_id;
-        if (msgSessionId && msgSessionId !== this.id) {
-          return;
-        }
-        
         if (payload.type === 'session_created') {
           this.term.writeln(`\x1b[32m[会话]\x1b[0m ${payload.data}`);
         } else if (payload.type === 'stdout' || payload.type === 'stderr') {
@@ -591,9 +586,9 @@
 
       handleInput(data) {
         if (app.syncMode && app.syncModeEnabled) {
-          const syncTargets = app.getSyncTargetSessions(this.id);
-          if (syncTargets.length > 0) {
-            this.sendSyncInput(data, syncTargets);
+          const syncTargets = app.getSyncTargetSessions();
+          if (syncTargets.length >= 2) {
+            app.broadcastInput(data);
             return;
           }
         }
@@ -605,18 +600,7 @@
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
           this.ws.send(JSON.stringify({
             type: 'input',
-            data: data,
-            session_id: this.id
-          }));
-        }
-      }
-
-      sendSyncInput(data, targetSessionIds) {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-          this.ws.send(JSON.stringify({
-            type: 'sync_input',
-            data: data,
-            target_sessions: targetSessionIds
+            data: data
           }));
         }
       }
@@ -626,8 +610,7 @@
           this.ws.send(JSON.stringify({
             type: 'resize',
             cols: cols,
-            rows: rows,
-            session_id: this.id
+            rows: rows
           }));
         }
       }
@@ -654,8 +637,7 @@
           username: username,
           password: password,
           cols: this.term.cols,
-          rows: this.term.rows,
-          session_id: this.id
+          rows: this.term.rows
         }));
       }
 
@@ -665,8 +647,7 @@
         }
         
         this.ws.send(JSON.stringify({
-          type: 'disconnect',
-          session_id: this.id
+          type: 'disconnect'
         }));
         
         this.connected = false;
@@ -965,14 +946,22 @@
         this.updateSyncStatus();
       },
 
-      getSyncTargetSessions(excludeSessionId) {
+      getSyncTargetSessions() {
         const targets = [];
         Object.values(this.sessions).forEach(session => {
-          if (session.syncEnabled && session.id !== excludeSessionId && session.connected) {
+          if (session.syncEnabled && session.connected) {
             targets.push(session.id);
           }
         });
         return targets;
+      },
+
+      broadcastInput(data) {
+        Object.values(this.sessions).forEach(session => {
+          if (session.syncEnabled && session.connected) {
+            session.sendInput(data);
+          }
+        });
       },
 
       updateSyncStatus() {
