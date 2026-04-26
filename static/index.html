@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web SSH</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm/css/xterm.css" />
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 20px auto;
+      padding: 0 16px;
+    }
+    .toolbar {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .toolbar input, .toolbar button {
+      border: 1px solid #334155;
+      border-radius: 6px;
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    .toolbar button {
+      cursor: pointer;
+      background: #2563eb;
+      border-color: #2563eb;
+    }
+    .toolbar button.secondary {
+      background: #334155;
+      border-color: #475569;
+    }
+    #terminal {
+      height: 70vh;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 6px;
+      background: #020617;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="toolbar">
+      <input id="host" placeholder="主机，如 192.168.1.10" />
+      <input id="port" type="number" value="22" placeholder="端口" />
+      <input id="username" placeholder="用户名" />
+      <input id="password" type="password" placeholder="密码" />
+      <button id="connectBtn">连接 SSH</button>
+      <button id="disconnectBtn" class="secondary">断开</button>
+    </div>
+    <div id="terminal"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/xterm/lib/xterm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit/lib/xterm-addon-fit.js"></script>
+  <script>
+    const term = new Terminal({
+      cursorBlink: true,
+      fontFamily: "monospace",
+      theme: { background: "#020617" }
+    });
+    const fitAddon = new FitAddon.FitAddon();
+    term.loadAddon(fitAddon);
+    term.open(document.getElementById("terminal"));
+    fitAddon.fit();
+
+    let ws = null;
+    let connected = false;
+
+    function wsUrl() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      return `${proto}://${location.host}/ws`;
+    }
+
+    function sendMessage(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    }
+
+    function connect() {
+      if (connected) {
+        term.writeln("\r\n[提示] 已连接\r\n");
+        return;
+      }
+
+      ws = new WebSocket(wsUrl());
+      ws.onopen = () => {
+        connected = true;
+        fitAddon.fit();
+        sendMessage({
+          type: "connect",
+          host: document.getElementById("host").value.trim(),
+          port: Number(document.getElementById("port").value || 22),
+          username: document.getElementById("username").value.trim(),
+          password: document.getElementById("password").value,
+          cols: term.cols,
+          rows: term.rows
+        });
+      };
+
+      ws.onmessage = (event) => {
+        let payload;
+        try {
+          payload = JSON.parse(event.data);
+        } catch (_) {
+          return;
+        }
+
+        if (payload.type === "stdout" || payload.type === "stderr") {
+          term.write(payload.data);
+        } else if (payload.type === "info") {
+          term.writeln(`\r\n[信息] ${payload.data}\r\n`);
+        } else if (payload.type === "error") {
+          term.writeln(`\r\n[错误] ${payload.data}\r\n`);
+        } else if (payload.type === "disconnected") {
+          term.writeln(`\r\n[断开] ${payload.data}\r\n`);
+        }
+      };
+
+      ws.onclose = () => {
+        connected = false;
+      };
+    }
+
+    function disconnect() {
+      if (!ws) return;
+      sendMessage({ type: "disconnect" });
+      ws.close();
+      ws = null;
+      connected = false;
+    }
+
+    term.onData((data) => {
+      sendMessage({ type: "input", data });
+    });
+
+    term.onResize(({ cols, rows }) => {
+      sendMessage({ type: "resize", cols, rows });
+    });
+
+    window.addEventListener("resize", () => {
+      fitAddon.fit();
+      sendMessage({ type: "resize", cols: term.cols, rows: term.rows });
+    });
+
+    document.getElementById("connectBtn").addEventListener("click", connect);
+    document.getElementById("disconnectBtn").addEventListener("click", disconnect);
+  </script>
+</body>
+</html>
