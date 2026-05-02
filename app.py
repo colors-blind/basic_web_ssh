@@ -9,6 +9,7 @@ from aiohttp import WSMsgType, web
 
 
 logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 BASE_DIR = Path(__file__).parent
 
 
@@ -39,6 +40,7 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     conn: asyncssh.SSHClientConnection | None = None
     process: asyncssh.SSHClientProcess | None = None
     stream_tasks: list[asyncio.Task] = []
+    connected = False
 
     await ws_send_safe(ws, {"type": "info", "data": "WebSocket 已连接，请点击“连接 SSH”"})
 
@@ -56,7 +58,7 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
             msg_type = payload.get("type")
 
             if msg_type == "connect":
-                if conn and process:
+                if connected and conn and process:
                     await ws_send_safe(ws, {"type": "info", "data": "当前会话已经连接"})
                     continue
 
@@ -90,6 +92,7 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                             stream_ssh_output(ws, process.stderr, "stderr")
                         ),
                     ]
+                    connected = True
                     await ws_send_safe(
                         ws, {"type": "info", "data": f"已连接到 {username}@{host}:{port}"}
                     )
@@ -100,19 +103,20 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
                         await conn.wait_closed()
                     conn = None
                     process = None
+                    connected = False
                     for task in stream_tasks:
                         task.cancel()
                     stream_tasks = []
 
             elif msg_type == "input":
                 data = payload.get("data", "")
-                if process:
+                if process and connected:
                     process.stdin.write(data)
                 else:
                     await ws_send_safe(ws, {"type": "error", "data": "SSH 尚未连接"})
 
             elif msg_type == "resize":
-                if process:
+                if process and connected:
                     cols = int(payload.get("cols", 120))
                     rows = int(payload.get("rows", 30))
                     process.change_terminal_size(cols, rows)
